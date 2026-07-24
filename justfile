@@ -21,6 +21,10 @@ open file: build
 test:
     xcodebuild test -project markdownViewr.xcodeproj -scheme markdownViewr -destination 'platform=macOS'
 
+# Check release prerequisites without publishing anything
+release-check:
+    python3 scripts/release.py preflight
+
 # Update the Homebrew cask to match the current release (run after a successful just release)
 update-cask:
     #!/usr/bin/env bash
@@ -51,30 +55,16 @@ generate:
 clean:
     xcodebuild -project markdownViewr.xcodeproj -scheme markdownViewr clean
 
-# Archive, notarize, and publish a GitHub release (bump MARKETING_VERSION in project.yml first)
+# Archive, notarize, and publish a GitHub release (bump MARKETING_VERSION and add docs/releases/<version>.html first)
 release: kill
     #!/usr/bin/env bash
     set -euo pipefail
-    VERSION=$(grep 'MARKETING_VERSION' project.yml | head -1 | sed 's/.*"\(.*\)".*/\1/')
-    MAJOR=$(echo "$VERSION" | cut -d. -f1)
-    MINOR=$(echo "$VERSION" | cut -d. -f2)
-    PATCH=$(echo "$VERSION" | cut -d. -f3)
-    BUILD_NUMBER=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+    VERSION=$(python3 scripts/release.py version)
+    BUILD_NUMBER=$(python3 scripts/release.py build-number)
+    echo "==> Checking release prerequisites..."
+    python3 scripts/release.py preflight
     echo "==> Regenerating Xcode project..."
     xcodegen generate
-    LATEST=$(gh release list --repo darinkelkhoff/markdownViewr --limit 1 --json tagName --jq '.[0].tagName' 2>/dev/null || echo "none")
-    if [[ "$LATEST" == "v$VERSION" ]]; then
-        echo "Error: v$VERSION is already released. Bump MARKETING_VERSION in project.yml first."
-        exit 1
-    fi
-    if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then
-        echo "Error: local tag v$VERSION already exists. Bump MARKETING_VERSION or delete the stale tag."
-        exit 1
-    fi
-    if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
-        echo "Error: remote tag v$VERSION already exists. Bump MARKETING_VERSION or delete the stale tag."
-        exit 1
-    fi
     ARCHIVE="/tmp/markdownViewr.xcarchive"
     EXPORT="/tmp/markdownViewr-export"
     ZIP="/tmp/markdownViewr-$VERSION.zip"
@@ -133,6 +123,7 @@ release: kill
         --download-url-prefix "https://github.com/darinkelkhoff/markdownViewr/releases/download/v$VERSION/" \
         -o appcast.xml \
         /tmp/markdownViewr-appcast-input/
+    python3 scripts/release.py add-release-notes-link "$VERSION"
     echo "==> Committing and pushing appcast..."
     git add appcast.xml
     git commit -m "release: update appcast for v$VERSION"
