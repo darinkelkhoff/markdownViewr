@@ -784,6 +784,11 @@ var _tocWrap = false;
 var _tocBullets = false;
 var _tocHoverHeadingId = null;
 var _tocHoverHighlightSetup = false;
+var _tocScrollHighlightSetup = false;
+var _tocHoverRaf = null;
+var _tocHoverClientY = 0;
+var _tocLinks = [];
+var _tocLinkByHeadingId = Object.create(null);
 var _rawVisible = false;
 var _rawWidth = 400;
 var _syncContentHeadings = [];
@@ -802,6 +807,8 @@ function buildTOC() {
     var content = document.getElementById('content');
     var headings = content.querySelectorAll('h1, h2, h3, h4, h5, h6');
     var ul = document.createElement('ul');
+    _tocLinks = [];
+    _tocLinkByHeadingId = Object.create(null);
 
     for (var i = 0; i < headings.length; i++) {
         var h = headings[i];
@@ -822,6 +829,8 @@ function buildTOC() {
         a.textContent = headingText;
         a.title = headingText;
         a.dataset.headingId = h.id;
+        _tocLinks.push(a);
+        _tocLinkByHeadingId[h.id] = a;
         a.addEventListener('click', function(e) {
             e.preventDefault();
             var target = document.getElementById(this.dataset.headingId);
@@ -1138,6 +1147,8 @@ content.addEventListener('scroll', function() {
 })();
 
 function setupTOCScrollHighlight() {
+    if (_tocScrollHighlightSetup) return;
+    _tocScrollHighlightSetup = true;
     // Debounced scroll handler to highlight active TOC entry
     var timeout;
     var content = _contentScroller();
@@ -1172,24 +1183,17 @@ function _scrollTOCLinkIntoView(link) {
 }
 
 function _tocLinkForHeadingId(headingId) {
-    var toc = document.getElementById('toc');
-    var links = toc.querySelectorAll('a');
-
-    for (var i = 0; i < links.length; i++) {
-        if (links[i].dataset.headingId === headingId) return links[i];
-    }
-    return null;
+    return _tocLinkByHeadingId[headingId] || null;
 }
 
 function highlightTOCHeading(headingId, scrollIntoView) {
     var toc = document.getElementById('toc');
     if (!toc.classList.contains('visible')) return;
 
-    var links = toc.querySelectorAll('a');
     var activeLink = _tocLinkForHeadingId(headingId);
 
-    for (var i = 0; i < links.length; i++) {
-        links[i].classList.remove('active');
+    for (var i = 0; i < _tocLinks.length; i++) {
+        _tocLinks[i].classList.remove('active');
     }
 
     if (activeLink) {
@@ -1205,18 +1209,17 @@ function highlightActiveTOC() {
     if (!toc.classList.contains('visible')) return;
 
     var content = _contentScroller();
-    var links = toc.querySelectorAll('a');
     var scrollTop = content.scrollTop;
     var contentTopVp = content.getBoundingClientRect().top;
     var activeLink = null;
 
-    for (var i = 0; i < links.length; i++) {
-        var target = document.getElementById(links[i].dataset.headingId);
+    for (var i = 0; i < _tocLinks.length; i++) {
+        var target = document.getElementById(_tocLinks[i].dataset.headingId);
         var targetTop = target
             ? target.getBoundingClientRect().top - contentTopVp + scrollTop
             : Infinity;
         if (targetTop <= scrollTop + 60) {
-            activeLink = links[i];
+            activeLink = _tocLinks[i];
         }
     }
     if (activeLink) {
@@ -1306,8 +1309,14 @@ function setupTOCHoverHighlight() {
     var raw = document.getElementById('raw-source');
     content.addEventListener('mousemove', function(event) {
         if (!_tocVisible) return;
-        var heading = _headingForHoverPosition(event.clientY);
-        _applyTOCHoverHeadingId(_tocHeadingIdForHover(heading));
+        _tocHoverClientY = event.clientY;
+        if (_tocHoverRaf) return;
+        _tocHoverRaf = requestAnimationFrame(function() {
+            _tocHoverRaf = null;
+            if (!_tocVisible) return;
+            var heading = _headingForHoverPosition(_tocHoverClientY);
+            _applyTOCHoverHeadingId(_tocHeadingIdForHover(heading));
+        });
     });
     content.addEventListener('mouseleave', function() {
         _tocHoverHeadingId = null;

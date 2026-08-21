@@ -78,19 +78,43 @@ final class TemplateScrollbarTests: XCTestCase {
         XCTAssertTrue(template.contains("raw.addEventListener('mousemove'"))
         XCTAssertTrue(template.contains("raw.addEventListener('mouseleave'"))
         XCTAssertTrue(template.contains("function _headingForHoverPosition(clientY)"))
-        XCTAssertTrue(template.contains("_headingForHoverPosition(event.clientY)"))
+        XCTAssertTrue(template.contains("_headingForHoverPosition(_tocHoverClientY)"))
         XCTAssertTrue(template.contains("function _headingIdForRawHoverPosition(clientY)"))
         XCTAssertTrue(template.contains("_headingIdForRawHoverPosition(event.clientY)"))
         XCTAssertTrue(template.contains("heading.getBoundingClientRect().top <= clientY"))
         XCTAssertTrue(template.contains("function _tocHeadingIdForHover(heading)"))
         XCTAssertTrue(template.contains("_applyTOCHoverHeadingId(_tocHeadingIdForHover(heading))"))
         XCTAssertTrue(template.contains("function _tocLinkForHeadingId(headingId)"))
-        XCTAssertTrue(template.contains("links[i].dataset.headingId === headingId"))
+        XCTAssertTrue(template.contains("return _tocLinkByHeadingId[headingId] || null"))
         XCTAssertTrue(template.contains("if (_tocHoverHeadingId) return"))
         XCTAssertTrue(template.contains("highlightTOCHeading(_tocHoverHeadingId, false)"))
         XCTAssertTrue(template.contains("highlightActiveTOC()"))
         XCTAssertTrue(updateContentFunction.contains("_tocHoverHeadingId = null"))
         XCTAssertFalse(activeTOCRule.contains("font-weight"))
+    }
+
+    func testTOCScrollHighlightListenerIsInstalledOnlyOnce() throws {
+        let template = try loadTemplate()
+
+        XCTAssertTrue(template.contains("var _tocScrollHighlightSetup = false"))
+        XCTAssertTrue(template.contains("if (_tocScrollHighlightSetup) return"))
+        XCTAssertTrue(template.contains("_tocScrollHighlightSetup = true"))
+    }
+
+    func testTOCHoverHighlightCachesLinksAndRunsAtMostOncePerFrame() throws {
+        let template = try loadTemplate()
+
+        XCTAssertTrue(template.contains("var _tocLinks = []"))
+        XCTAssertTrue(template.contains("var _tocLinkByHeadingId = Object.create(null)"))
+        XCTAssertTrue(template.contains("_tocLinks = []"))
+        XCTAssertTrue(template.contains("_tocLinkByHeadingId = Object.create(null)"))
+        XCTAssertTrue(template.contains("_tocLinks.push(a)"))
+        XCTAssertTrue(template.contains("_tocLinkByHeadingId[h.id] = a"))
+        XCTAssertTrue(template.contains("return _tocLinkByHeadingId[headingId] || null"))
+        XCTAssertTrue(template.contains("var _tocHoverRaf = null"))
+        XCTAssertTrue(template.contains("var _tocHoverClientY = 0"))
+        XCTAssertTrue(template.contains("if (_tocHoverRaf) return"))
+        XCTAssertTrue(template.contains("_tocHoverRaf = requestAnimationFrame(function()"))
     }
 
     func testCSSHelpDocumentsScrollbarSelectors() throws {
